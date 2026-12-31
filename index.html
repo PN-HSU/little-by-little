@@ -49,7 +49,14 @@
     .calendar { display:grid; grid-template-columns:repeat(7,1fr); gap:5px; }
     .weekday { text-align:center; color:var(--muted); font-size:10px; padding:5px 0; }
     .date { aspect-ratio:1; border:1px solid var(--line); border-radius:10px; background:var(--card); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; font-size:11px; }
-    .date.today { outline:2px solid var(--green); outline-offset:1px; }
+  .date.today {
+  background:var(--pale);
+}
+
+.date.selected {
+  outline:2px solid var(--green);
+  outline-offset:1px;
+}
     .date .dot { width:5px; height:5px; border-radius:50%; background:var(--green); }
     .date.empty { visibility:hidden; }
     .btn { border:0; border-radius:12px; padding:10px 13px; background:var(--green); color:white; font-size:12px; font-weight:600; }
@@ -57,6 +64,26 @@
     .btn.ghost { background:transparent; color:var(--green-dark); border:1px solid var(--line); }
     .manage-row { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:12px 0; border-bottom:1px solid var(--line); font-size:13px; }
     .manage-row:last-child { border:0; }
+    .drag-handle {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 22px;
+  padding: 8px 10px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  flex: 0 0 auto;
+}
+
+.manage-row.dragging {
+  opacity: 0.4;
+  background: var(--pale);
+}
+
+.manage-row.drag-over {
+  border-top: 2px solid var(--green-dark);
+}
     .bottom { position:fixed; bottom:0; left:0; right:0; padding:10px 16px calc(10px + env(safe-area-inset-bottom)); background:#f5f4eff2; backdrop-filter:blur(12px); border-top:1px solid var(--line); }
     .bottom-inner { max-width:588px; margin:auto; display:flex; gap:8px; }
     .bottom button { flex:1; }
@@ -126,8 +153,8 @@
       if(saved && Array.isArray(saved.habits) && saved.checks) return saved;
     } catch(e){}
     return {habits:[
-      {id:"swim",name:"游泳",target:1},{id:"strength",name:"肌力／伸展",target:1},
-      {id:"craft",name:"編織創作",target:3},{id:"phone",name:"睡前少滑手機",target:4}
+      {id:"food",name:"均衡飲食",target:5},{id:"strength",name:"肌力／伸展",target:1},
+      {id:"water",name:"喝足夠的水",target:7},{id:"sleep",name:"準時睡覺",target:4}
     ],checks:{},notes:{}};
   }
   function save(){ localStorage.setItem(KEY,JSON.stringify(state)); render(); }
@@ -169,7 +196,7 @@
     const y=shownMonth.getFullYear(),m=shownMonth.getMonth(),first=new Date(y,m,1),offset=(first.getDay()+6)%7,dates=monthDates(shownMonth);
     const cells=Array(offset).fill(null).concat(dates);
     while(cells.length%7) cells.push(null);
-    root.innerHTML=`<div class="section-head"><button class="btn ghost" id="prevMonth">‹</button><h2>${monthLabel(shownMonth)}</h2><button class="btn ghost" id="nextMonth">›</button></div><div class="calendar">${["一","二","三","四","五","六","日"].map(x=>`<div class="weekday">${x}</div>`).join("")}${cells.map(k=>{if(!k)return '<div class="date empty"></div>';const n=(state.checks[k]||[]).length;return `<button class="date ${k===dateKey(today)?"today":""}" data-date="${k}">${parseDate(k).getDate()}${n?'<i class="dot"></i>':""}</button>`}).join("")}</div><div class="section-head"><h2>${selectedDate} 的紀錄</h2><span class="small">點日期查看</span></div><div class="habit-list">${state.habits.map(h=>`<div class="habit"><span class="habit-info"><span class="habit-name">${escapeHtml(h.name)}</span></span><button class="btn ${state.checks[selectedDate]?.includes(h.id)?"secondary":"ghost"}" data-cal-toggle="${h.id}">${state.checks[selectedDate]?.includes(h.id)?"已完成":"未完成"}</button></div>`).join("")}</div>`;
+    root.innerHTML=`<div class="section-head"><button class="btn ghost" id="prevMonth">‹</button><h2>${monthLabel(shownMonth)}</h2><button class="btn ghost" id="nextMonth">›</button></div><div class="calendar">${["一","二","三","四","五","六","日"].map(x=>`<div class="weekday">${x}</div>`).join("")}${cells.map(k=>{if(!k)return '<div class="date empty"></div>';const n=(state.checks[k]||[]).length;return `<button class="date ${k===dateKey(today)?"today":""} ${k===selectedDate?"selected":""}" data-date="${k}">${parseDate(k).getDate()}${n?'<i class="dot"></i>':""}</button>`}).join("")}</div><div class="section-head"><h2>${selectedDate} 的紀錄</h2><span class="small">點日期查看</span></div><div class="habit-list">${state.habits.map(h=>`<div class="habit"><span class="habit-info"><span class="habit-name">${escapeHtml(h.name)}</span></span><button class="btn ${state.checks[selectedDate]?.includes(h.id)?"secondary":"ghost"}" data-cal-toggle="${h.id}">${state.checks[selectedDate]?.includes(h.id)?"已完成":"未完成"}</button></div>`).join("")}</div>`;
     root.querySelector("#prevMonth").onclick=()=>{shownMonth.setMonth(shownMonth.getMonth()-1);selectedDate=dateKey(shownMonth);render();};
     root.querySelector("#nextMonth").onclick=()=>{shownMonth.setMonth(shownMonth.getMonth()+1);selectedDate=dateKey(shownMonth);render();};
     root.querySelectorAll("[data-date]").forEach(b=>b.onclick=()=>{selectedDate=b.dataset.date;render();});
@@ -186,12 +213,108 @@
     root.querySelector("#nextMonth").onclick=()=>{shownMonth.setMonth(shownMonth.getMonth()+1);render();};
     root.querySelector("#monthNote").onchange=e=>{state.notes[`${shownMonth.getFullYear()}-${String(shownMonth.getMonth()+1).padStart(2,"0")}`]=e.target.value;localStorage.setItem(KEY,JSON.stringify(state));};
   }
-  function renderManage(root){
-    root.innerHTML=`<div class="section-head"><h2>管理我的習慣</h2><button class="btn" id="addHabit">＋ 新增</button></div><div class="panel">${state.habits.map(h=>`<div class="manage-row"><div><strong>${escapeHtml(h.name)}</strong><div class="small">每週 ${h.target} 次</div></div><div><button class="btn ghost" data-edit="${h.id}">編輯</button> <button class="btn ghost" data-delete="${h.id}">刪除</button></div></div>`).join("")||'<div class="empty">還沒有習慣。</div>'}</div><p class="footnote">刪除習慣不會自動刪除過去紀錄中的資料；匯出備份可以保存完整資料。</p>`;
-    root.querySelector("#addHabit").onclick=()=>openDialog();
-    root.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>openDialog(state.habits.find(h=>h.id===b.dataset.edit)));
-    root.querySelectorAll("[data-delete]").forEach(b=>b.onclick=()=>{if(confirm("確定刪除這個習慣？")){state.habits=state.habits.filter(h=>h.id!==b.dataset.delete);save();}});
-  }
+
+function renderManage(root){
+  root.innerHTML=`
+    <div class="section-head">
+      <h2>管理我的習慣</h2>
+      <button class="btn" id="addHabit">＋ 新增</button>
+    </div>
+    <div class="panel" id="habit-manage-list">
+      ${state.habits.map(h=>`
+        <div class="manage-row" data-habit-id="${h.id}">  
+          <div style="flex:1; min-width:0;">
+            <strong>${escapeHtml(h.name)}</strong>
+            <div class="small">每週 ${h.target} 次</div>
+          </div>
+          <div>
+            <button class="btn ghost" data-edit="${h.id}">編輯</button>
+            <button class="btn ghost" data-delete="${h.id}">刪除</button>
+            <button class="drag-handle" type="button" aria-label="拖曳調整順序">⠿</button>
+          </div>
+        </div>
+      `).join("")||'<div class="empty">還沒有習慣。</div>'}
+    </div>
+    <p class="footnote">刪除習慣不會自動刪除過去紀錄中的資料；匯出備份可以保存完整資料。</p>
+  `;
+
+  root.querySelector("#addHabit").onclick=()=>openDialog();
+
+  root.querySelectorAll("[data-edit]").forEach(b=>{
+    b.onclick=()=>openDialog(state.habits.find(h=>h.id===b.dataset.edit));
+  });
+
+  root.querySelectorAll("[data-delete]").forEach(b=>{
+    b.onclick=()=>{
+      if(confirm("確定刪除這個習慣？")){
+        state.habits=state.habits.filter(h=>h.id!==b.dataset.delete);
+        save();
+      }
+    };
+  });
+
+  const list=root.querySelector("#habit-manage-list");
+
+  root.querySelectorAll(".drag-handle").forEach(handle=>{
+    handle.addEventListener("pointerdown",e=>{
+      e.preventDefault();
+
+      const row=handle.closest(".manage-row");
+      if(!row)return;
+
+      const pointerId=e.pointerId;
+      row.classList.add("dragging");
+
+      const move=e=>{
+        if(e.pointerId!==pointerId)return;
+
+        e.preventDefault();
+
+        const target=document.elementFromPoint(e.clientX,e.clientY)
+          ?.closest(".manage-row");
+
+        root.querySelectorAll(".manage-row").forEach(r=>{
+          r.classList.remove("drag-over");
+        });
+
+        if(!target||target===row)return;
+
+        target.classList.add("drag-over");
+
+        const rect=target.getBoundingClientRect();
+        const after=e.clientY>rect.top+rect.height/2;
+
+        list.insertBefore(row,after?target.nextElementSibling:target);
+      };
+
+      const end=e=>{
+        if(e.pointerId!==pointerId)return;
+
+        document.removeEventListener("pointermove",move);
+        document.removeEventListener("pointerup",end);
+        document.removeEventListener("pointercancel",end);
+
+        root.querySelectorAll(".manage-row").forEach(r=>{
+          r.classList.remove("dragging","drag-over");
+        });
+
+        const order=[...list.querySelectorAll(".manage-row")]
+          .map(r=>r.dataset.habitId);
+
+        state.habits.sort((a,b)=>
+          order.indexOf(String(a.id))-order.indexOf(String(b.id))
+        );
+
+        save();
+      };
+
+      document.addEventListener("pointermove",move);
+      document.addEventListener("pointerup",end);
+      document.addEventListener("pointercancel",end);
+    });
+  });
+}
+
   const dialog=document.getElementById("habitDialog");
   function openDialog(h){
     document.getElementById("dialogTitle").textContent=h?"編輯習慣":"新增習慣";
